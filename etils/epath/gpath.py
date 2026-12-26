@@ -179,16 +179,25 @@ class _GPath(abstract_path.Path):
     are always `PosixGPath` while local paths use the OS flavour, so e.g.
     `epath.Path('subdir')` (Windows) never equals a `relative_to` result
     computed from a `gs://` path (POSIX). Compare canonical strings instead:
-    separators are normalized to `/` and the Windows local form of a URI
+    Windows separators are normalized to `/` (POSIX backslashes are filename
+    characters, not separators, and are kept) and the Windows local form of a URI
     path maps to its `gs://bucket/x` form. Comparisons with
     plain `pathlib` paths (non-`_GPath`) keep `PurePath` semantics via
     `NotImplemented`.
+
+    Note: the Windows local form `\\gs\\bucket\\a\\b` cannot carry a literal
+    backslash in an object name — Windows parsing already split it into
+    segments; only the `gs://` form keeps backslashes distinct.
     """
-    path_str = self._path_str.replace('\\', '/')
+    path_str = self._path_str
+    if isinstance(self, WindowsGPath):
+      # Only Windows paths treat `\\` as a separator; on POSIX it can be part
+      # of a filename, so normalizing there would merge distinct paths.
+      path_str = path_str.replace('\\', '/')
     if self._uri_scheme:
       return path_str
     parts = path_str.split('/')
-    if len(parts) >= 3 and parts[0] == '' and parts[1] in _URI_SCHEMES:
+    if len(parts) >= 2 and parts[0] == '' and parts[1] in _URI_SCHEMES:
       return f'{parts[1]}://' + '/'.join(parts[2:])
     return path_str
 

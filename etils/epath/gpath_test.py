@@ -489,6 +489,31 @@ def test_equality_across_flavours():
   assert epath.Path('subdir') != epath.Path('other')
 
 
+def test_equality_posix_backslash_filename_distinct():
+  # On POSIX a backslash is a valid filename character, not a separator:
+  # `reports/jan.csv` and a literal file named `reports\jan.csv` are
+  # different paths and must not collide in sets or dicts.
+  slash = epath.gpath.PosixGPath('reports/jan.csv')
+  backslash = epath.gpath.PosixGPath('reports\\jan.csv')
+  assert slash != backslash
+  assert len({slash, backslash}) == 2
+  # Windows paths still normalize `\\` separators cross-flavour.
+  assert epath.gpath.WindowsGPath('reports\\jan.csv') == slash
+  # A backslash in a URI object name is data, not a separator either.
+  assert epath.Path('gs://bucket/a\\b') != epath.Path('gs://bucket/a/b')
+  assert epath.gpath.PosixGPath('a/b\\c') != epath.gpath.PosixGPath('a/b/c')
+  # Cross-flavour pair also hashes equal (set/dict interchangeability).
+  assert hash(epath.gpath.WindowsGPath('reports\\jan.csv')) == hash(slash)
+  # Documented limitation: the Windows local form split `\\` into segments
+  # at parse time, so it reads as nested segments, not a backslash name.
+  assert epath.gpath.WindowsGPath('\\gs\\bucket\\a\\b') == (
+      epath.Path('gs://bucket/a/b')
+  )
+  # Bucket-less local form matches the empty-bucket URI on both flavours.
+  assert epath.gpath.WindowsGPath('/gs') == epath.Path('gs://')
+  assert hash(epath.gpath.WindowsGPath('/gs')) == hash(epath.Path('gs://'))
+
+
 def _random_segments(rng: random.Random) -> list[str]:
   words = ['alpha', 'beta', 'dir', 'file.txt', 'x_1', 'deep']
   return [rng.choice(words) for _ in range(rng.randint(1, 4))]
